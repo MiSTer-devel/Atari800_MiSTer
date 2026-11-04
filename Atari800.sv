@@ -25,7 +25,7 @@ module emu
 );
 
 assign ADC_BUS  = 'Z;
-assign {UART_RTS, UART_TXD, UART_DTR} = 0;
+assign UART_RTS = 0;
 assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z; 
 
@@ -97,6 +97,7 @@ localparam CONF_STR = {
 	"P1,Drives Carts & Tape;",
 	"P1-;",
 	"P1O[16],SIO Connected to,Emu,User I/O;",
+	"P1O[117],SIO to Linux (ttyS1),Off,On;",
 	"P1O[57],Mount images R/O,Disabled,Enabled;",
 	"P1-;",
 	"d2P1O[45:44],D1 mode,OS/Stock,PBI,HSIO;",
@@ -562,7 +563,9 @@ assign AUDIO_MIX = status[4:3];
 
 wire areset;
 
-wire SIO_MODE = status[16];
+wire SIO_LINUX = status[117];
+wire SIO_USER = status[16] & ~SIO_LINUX;
+wire SIO_MODE = status[16] | SIO_LINUX;
 wire SIO_IN,SIO_OUT, SIO_CLKOUT, SIO_CLKIN, SIO_CMD, SIO_PROC, SIO_MOTOR, SIO_IRQ;
 
 wire drive_led;
@@ -905,11 +908,15 @@ end
 // 6   | TX+      | O |SIO_MOTOR
 //
 
-assign USER_OUT  = SIO_MODE ? {SIO_MOTOR, 1'b1, 1'b1, 1'b1, SIO_CMD, SIO_OUT, 1'b1} : 7'b1111111;
+assign USER_OUT  = SIO_USER ? {SIO_MOTOR, 1'b1, 1'b1, 1'b1, SIO_CMD, SIO_OUT, 1'b1} : 7'b1111111;
 
-assign SIO_IN    = ~SIO_MODE | USER_IN[0];
-assign SIO_CLKIN = ~SIO_MODE | USER_IN[3];
-assign SIO_PROC  = ~SIO_MODE | USER_IN[4];
-assign SIO_IRQ   = ~SIO_MODE | USER_IN[5];
+assign SIO_IN    = SIO_LINUX ? UART_RXD : ~SIO_USER | USER_IN[0];
+assign SIO_CLKIN = ~SIO_USER | USER_IN[3];
+assign SIO_PROC  = SIO_LINUX ? UART_DSR : ~SIO_USER | USER_IN[4];
+assign SIO_IRQ   = ~SIO_USER | USER_IN[5];
+
+// To a program on the HPS: Command is DSR, Proceed is DTR, on /dev/ttyS1
+assign UART_TXD  = SIO_LINUX & SIO_OUT;
+assign UART_DTR  = SIO_LINUX & SIO_CMD;
 
 endmodule
