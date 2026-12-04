@@ -73,7 +73,7 @@ wire [5:0] CPU_SPEEDS[8] ='{6'd1,6'd2,6'd4,6'd8,6'd16,6'd0,6'd0,6'd0};
 //                                      1         1         1
 // 6     7         8         9          0         1         2
 // 45678901234567890123456789012345 67890123456789012345678901234567
-// XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX   XXXXXX            
+// XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX   XXXXXXX           
 
 
 `include "build_id.v" 
@@ -112,6 +112,7 @@ localparam CONF_STR = {
 	"P1R[70],Save cart(s);",
 	"P1-;",
 	"P1O[66:64],Tape turbo system,Standard,SIO/Cmd,Turbo-D,K.S.O.,K.S.O. 2,Blizzard,Rambit,T6000;",
+	"P1O[116],Motor check delay,Short,Long;",
 	"P1O[67],Invert turbo PWM,Disabled,Enabled;",
 	"P2,Hardware & OS;",
 	"P2-;",
@@ -345,7 +346,7 @@ wire        tape_reset;
 wire        tape_active;
 wire        tape_fifo_full;
 wire        tape_fifo_empty;
-wire        tape_slow = (status[66:64] == 3'b100) ? 1'b1 : 1'b0;
+wire        tape_slow = status[116];
 
 wire        emu_flash_request;
 wire        emu_flash_slave;
