@@ -78,7 +78,7 @@ wire [5:0] CPU_SPEEDS[8] ='{6'd1,6'd2,6'd4,6'd8,6'd16,6'd0,6'd0,6'd0};
 
 `include "build_id.v" 
 localparam CONF_STR = {
-	"ATARI800;;",
+	"ATARI800;UART19200;",
 	"-;",
 	"S6,ATRXEXXDFATX,Boot D1;",
 	"S5,XEXCOMEXE,Load XEX;",
