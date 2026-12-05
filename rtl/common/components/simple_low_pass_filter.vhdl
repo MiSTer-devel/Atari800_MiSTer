@@ -66,7 +66,7 @@ begin
 		end if;
 	end process;
 
-	audio_out <= accum2_reg(19 downto 4);
+	audio_out <= accum2_reg(19 downto 4) when accum2_reg(20)='0' else (others=>'0');
 
 end vhdl;
 
