@@ -475,10 +475,14 @@ ARCHITECTURE vhdl OF gtia IS
 	signal invisible_live_next : std_logic;
 	signal invisible_live_adj : std_logic;
 
-	signal invisible_clip : std_logic;
+	signal invisible_clip_reg : std_logic;
+	signal invisible_clip_next : std_logic;
 	signal invisible_clip_adj : std_logic;
-	signal mister_hblank : std_logic;
+	signal mister_hblank_reg : std_logic;
+	signal mister_hblank_next : std_logic;
 	signal mister_hblank_adj : std_logic;
+	signal mister_vblank_reg : std_logic;
+	signal mister_vblank_next : std_logic;
 
 	-- antic input decode
 	signal an_prev3_next : std_logic_vector(2 downto 0);
@@ -581,7 +585,9 @@ ARCHITECTURE vhdl OF gtia IS
 	signal hpos_reg : std_logic_vector(7 downto 0);
 	signal reset_counter : std_logic;
 	signal counter_load_value : std_logic_vector(7 downto 0);
-	
+
+	signal vpos_reg : std_logic_vector(8 downto 0);
+
 	-- pmg dma
 	signal grafm_dma_load : std_logic;
 	signal grafm_dma_next : std_logic_vector(7 downto 0);
@@ -752,6 +758,9 @@ begin
 			hpos_alt_reg <= '0';
 
 			invisible_live_reg <= '0';
+			invisible_clip_reg <= '0';
+			mister_hblank_reg <= '0';
+			mister_vblank_reg <= '0';
 			gtia_prior_reg <= (others => '0');
 
 			field_reg <= '0';
@@ -878,6 +887,9 @@ begin
 			hpos_alt_reg <= hpos_alt_next;
 
 			invisible_live_reg <= invisible_live_next;
+			invisible_clip_reg <= invisible_clip_next;
+			mister_hblank_reg <= mister_hblank_next;
+			mister_vblank_reg <= mister_vblank_next;
 			gtia_prior_reg <= gtia_prior_next;
 
 			field_reg <= field_next;
@@ -1182,25 +1194,55 @@ begin
 	counter_hpos : simple_counter
 		generic map (COUNT_WIDTH=>8)
 		port map (clk=>clk, reset_n=>reset_n, increment=>COLOUR_CLOCK, load=>reset_counter, load_value=>counter_load_value, current_value=>hpos_reg);
-	
-	process(hpos_reg, clip_sides)
-	begin		
-		invisible_clip <= '0';
-		mister_hblank <= '0';
-		
-		if unsigned(hpos_reg) < to_unsigned(45,8) then
-			invisible_clip <= clip_sides;
+
+	-- vpos
+	counter_vpos : simple_counter
+		generic map (COUNT_WIDTH=>9)
+		port map (clk=>clk, reset_n=>reset_n, increment=>hsync_next and not(hsync_reg), load=>vsync_next and not(vsync_reg), load_value=>(others => '0'), current_value=>vpos_reg);
+
+	process(hpos_reg, invisible_clip_reg, clip_sides, mister_hblank_reg)
+	begin
+		invisible_clip_next <= invisible_clip_reg;
+		mister_hblank_next <= mister_hblank_reg;
+
+		if hpos_reg = X"2D" then
+			invisible_clip_next <= '0';
 		end if;
-		if unsigned(hpos_reg) < to_unsigned(42,8) then
-			mister_hblank <= '1';
+
+		if hpos_reg = X"D5" then
+			invisible_clip_next <= clip_sides;
 		end if;
-		
-		if unsigned(hpos_reg) > to_unsigned(212,8) then
-			invisible_clip <= clip_sides;
-		end if;	
-		if unsigned(hpos_reg) > to_unsigned(217,8) then
-			mister_hblank <= '1';
-		end if;	
+
+		if hpos_reg = X"2A" then
+			mister_hblank_next <= '0';
+		end if;
+
+		if hpos_reg = X"DA" then
+			mister_hblank_next <= '1';
+		end if;
+
+	end process;
+
+	process(vpos_reg, mister_vblank_reg, pal)
+	begin
+		mister_vblank_next <= mister_vblank_reg;
+
+		if vpos_reg = '0'&X"10" then
+			mister_vblank_next <= pal;
+		end if;
+
+		if vpos_reg = '0'&X"2E" then
+			mister_vblank_next <= '0';
+		end if;
+
+		if vpos_reg = '1'&X"00" then
+			mister_vblank_next <= not(pal);
+		end if;
+
+		if vpos_reg = '1'&X"1E" then
+			mister_vblank_next <= '1';
+		end if;
+
 	end process;
 
 	process(invisible_live_reg, visible_live, colour_clock)
@@ -1394,11 +1436,11 @@ begin
 
 	clip_delay : delay_line
 	generic map (COUNT=>1)
-	port map(clk=>clk,sync_reset=>'0',data_in=>invisible_clip,enable=>colour_clock_highres,reset_n=>reset_n,data_out=>invisible_clip_adj);
+	port map(clk=>clk,sync_reset=>'0',data_in=>invisible_clip_reg,enable=>colour_clock_highres,reset_n=>reset_n,data_out=>invisible_clip_adj);
 
 	mister_hblank_delay : delay_line
 	generic map (COUNT=>2)
-	port map(clk=>clk,sync_reset=>'0',data_in=>mister_hblank,enable=>colour_clock_highres or colour_clock_vbxe,reset_n=>reset_n,data_out=>mister_hblank_adj);
+	port map(clk=>clk,sync_reset=>'0',data_in=>mister_hblank_reg,enable=>colour_clock_highres or colour_clock_vbxe,reset_n=>reset_n,data_out=>mister_hblank_adj);
 
 	visible_delay : delay_line
 	generic map (COUNT=>1)
@@ -2165,6 +2207,6 @@ begin
 
 	-- special for MISTER
 	hblank<=mister_hblank_adj;
-	vblank<=vsync_reg; -- not used ATM, the one from ANTIC is better
+	vblank<=mister_vblank_reg;
 
 end vhdl;
