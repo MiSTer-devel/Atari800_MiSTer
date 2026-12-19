@@ -91,7 +91,7 @@ PORT
 	interlace : out std_logic;
 	interlace_enable : in std_logic := '0';
 
-	-- special for MISTER!
+	-- special for MiSTer!
 	HBLANK : out std_logic;
 	VBLANK : out std_logic
 );
@@ -475,8 +475,10 @@ ARCHITECTURE vhdl OF gtia IS
 	signal invisible_live_next : std_logic;
 	signal invisible_live_adj : std_logic;
 
-	signal invisible_clip : std_logic;	
+	signal invisible_clip : std_logic;
 	signal invisible_clip_adj : std_logic;
+	signal mister_hblank : std_logic;
+	signal mister_hblank_adj : std_logic;
 
 	-- antic input decode
 	signal an_prev3_next : std_logic_vector(2 downto 0);
@@ -1184,14 +1186,21 @@ begin
 	process(hpos_reg, clip_sides)
 	begin		
 		invisible_clip <= '0';
+		mister_hblank <= '0';
 		
 		if unsigned(hpos_reg) < to_unsigned(45,8) then
 			invisible_clip <= clip_sides;
 		end if;
+		if unsigned(hpos_reg) < to_unsigned(42,8) then
+			mister_hblank <= '1';
+		end if;
 		
 		if unsigned(hpos_reg) > to_unsigned(212,8) then
 			invisible_clip <= clip_sides;
-		end if;		
+		end if;	
+		if unsigned(hpos_reg) > to_unsigned(217,8) then
+			mister_hblank <= '1';
+		end if;	
 	end process;
 
 	process(invisible_live_reg, visible_live, colour_clock)
@@ -1385,7 +1394,11 @@ begin
 
 	clip_delay : delay_line
 	generic map (COUNT=>1)
-	port map(clk=>clk,sync_reset=>'0',data_in=>invisible_clip,enable=>colour_clock_highres,reset_n=>reset_n,data_out=>invisible_clip_adj);	
+	port map(clk=>clk,sync_reset=>'0',data_in=>invisible_clip,enable=>colour_clock_highres,reset_n=>reset_n,data_out=>invisible_clip_adj);
+
+	mister_hblank_delay : delay_line
+	generic map (COUNT=>2)
+	port map(clk=>clk,sync_reset=>'0',data_in=>mister_hblank,enable=>colour_clock_highres or colour_clock_vbxe,reset_n=>reset_n,data_out=>mister_hblank_adj);
 
 	visible_delay : delay_line
 	generic map (COUNT=>1)
@@ -1499,7 +1512,7 @@ begin
 			if (invisible_clip_adj or invisible_live_adj) = '1' then
 				colour_saved_next <= X"00";
 				colour_next <= X"00";
-			end if;			
+			end if;
 		end if;
 
 		if colour_clock_vbxe = '1' then
@@ -2151,7 +2164,7 @@ begin
 	GTIA_PRIOR_VBXE <= GTIA_PRIOR_IN when colour_clock_vbxe='1' else gtia_prior_adj;
 
 	-- special for MISTER
-	hblank<=hblank_reg;
-	vblank<=vsync_reg;
+	hblank<=mister_hblank_adj;
+	vblank<=vsync_reg; -- not used ATM, the one from ANTIC is better
 
 end vhdl;

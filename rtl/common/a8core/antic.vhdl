@@ -33,7 +33,6 @@ PORT
 	ANTIC_ENABLE_179 : IN std_logic;
 	
 	PAL : IN STD_LOGIC;
-	VBXE_SWITCH : IN STD_LOGIC := '0';
 	
 	lightpen : in std_logic;
 	
@@ -1016,7 +1015,7 @@ BEGIN
 					when X"22" =>
 						hblank_next <= '0';
 
-					when X"2A" =>
+					when X"2B" =>
 						hblank_ex_next <= '0';
 
 					when X"31" => -- start refresh
@@ -1034,7 +1033,7 @@ BEGIN
 					when X"D8" => -- vscrol value checked at cycle 108
 						last_line_of_instruction_next <= last_line_of_instruction_live;
 
-					when X"DA" =>
+					when X"DB" =>
 						hblank_ex_next <= '1';
 
 					when X"DE" => -- Increment vcount immediately before cycle 111 (again the 4 offset as seen in hscrol...)
@@ -1840,16 +1839,8 @@ BEGIN
 
 	turbo_out <= dmactl_raw_reg(6);
 
-	--HBLANK <= hblank_ex_reg;
-	-- GTIA is behind with producing pixels, without the delay the view window is shifted
-	-- TODO these signals should probably come from GTIA (it produces the actual output),
-	-- but the problem is that it does not keep track of the line count, here we have all the info
-	-- needed for this
-	-- TODO Why doesn't this work with count 1 and less dense clock enables???
-	hblank_delay : work.delay_line
-		generic map (COUNT=>2)
-		port map(clk=>clk,sync_reset=>'0',data_in=>hblank_ex_reg,enable=>(vbxe_switch and colour_clock_4x) or (not(vbxe_switch) and colour_clock_2x),reset_n=>reset_n,data_out=>HBLANK);
-	vblank_out <= vblank_reg;
+	HBLANK <= hblank_ex_reg; -- This is not VBXE friendly (one VBXE highres pixel behind), GTIA can do that better, but fine for 5200
+	vblank_out <= vblank_reg; -- This, on the other hand, would require more bookkeeping in the GTIA
 
 	next_cycle_type <= (others=>'X'); -- TODO! Need to know after prior colour clock, if next one will be dma...
 	
