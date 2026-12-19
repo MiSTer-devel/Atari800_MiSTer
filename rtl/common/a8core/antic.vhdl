@@ -33,6 +33,7 @@ PORT
 	ANTIC_ENABLE_179 : IN std_logic;
 	
 	PAL : IN STD_LOGIC;
+	VBXE_SWITCH : IN STD_LOGIC := '0';
 	
 	lightpen : in std_logic;
 	
@@ -760,8 +761,7 @@ BEGIN
 					vblank_next <= '0';
 				when '0'&X"F8" =>
 					vblank_next <= '1';
-				--when '1'&X"05" => (changed for testing galaxian!)
-				--	vblank_next <= '1';					
+
 -- PAL
 				when '1'&X"13" =>
 					vsync_next <= pal;
@@ -776,6 +776,7 @@ BEGIN
 					vsync_next <= '0';
 				when '1'&X"06" =>
 					vcount_reset <= not(pal); -- Blip at 9c..., then wrap
+
 				when others =>
 					-- nothing
 			end case;
@@ -1011,42 +1012,41 @@ BEGIN
 						dli_nmi_next <= '0';
 						vbi_nmi_next <= '0';
 
-					when X"22" =>
-						hblank_next <= '0';					
 
-					when X"29" =>
+					when X"22" =>
+						hblank_next <= '0';
+
+					when X"2A" =>
 						hblank_ex_next <= '0';
-						
-					when X"31" => -- start refresh					
+
+					when X"31" => -- start refresh
 						load_refresh_count <= '1';
 						refresh_count_next <= (others=>'0');
-					
+
 					when X"D2" => -- cycle 105 - reset wsync so we process from 105 on
-						wsync_reset <= '1';				
-				
+						wsync_reset <= '1';
+
 					when X"D4" => -- Force playfield DMA into virtual mode (cycle 105)
-						allow_real_dma_next <= '0';				
+						allow_real_dma_next <= '0';
 						load_refresh_count <= '1';
 						refresh_count_next <= "1001";
 						
 					when X"D8" => -- vscrol value checked at cycle 108
 						last_line_of_instruction_next <= last_line_of_instruction_live;
-					
-					when X"DB" =>
+
+					when X"DA" =>
 						hblank_ex_next <= '1';
 
 					when X"DE" => -- Increment vcount immediately before cycle 111 (again the 4 offset as seen in hscrol...)
 						vcount_increment <= '1';
-						hblank_next <= '1';					
-										
+						hblank_next <= '1';
 
-						
 					when X"E3" => -- Wrap hcount after 227 (i.e. 0 to 227)
 						hcount_reset <= '1';
 						allow_real_dma_next <= not(vblank_reg);
 					when others =>
 						-- nothing
-				end case;	
+				end case;
 			end if;
 			
 			-- Playfield DMA
@@ -1840,7 +1840,15 @@ BEGIN
 
 	turbo_out <= dmactl_raw_reg(6);
 
-	HBLANK <= hblank_ex_reg;
+	--HBLANK <= hblank_ex_reg;
+	-- GTIA is behind with producing pixels, without the delay the view window is shifted
+	-- TODO these signals should probably come from GTIA (it produces the actual output),
+	-- but the problem is that it does not keep track of the line count, here we have all the info
+	-- needed for this
+	-- TODO Why doesn't this work with count 1 and less dense clock enables???
+	hblank_delay : work.delay_line
+		generic map (COUNT=>2)
+		port map(clk=>clk,sync_reset=>'0',data_in=>hblank_ex_reg,enable=>(vbxe_switch and colour_clock_4x) or (not(vbxe_switch) and colour_clock_2x),reset_n=>reset_n,data_out=>HBLANK);
 	vblank_out <= vblank_reg;
 
 	next_cycle_type <= (others=>'X'); -- TODO! Need to know after prior colour clock, if next one will be dma...
