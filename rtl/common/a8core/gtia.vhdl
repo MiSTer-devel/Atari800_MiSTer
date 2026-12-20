@@ -481,8 +481,6 @@ ARCHITECTURE vhdl OF gtia IS
 	signal mister_hblank_reg : std_logic;
 	signal mister_hblank_next : std_logic;
 	signal mister_hblank_adj : std_logic;
-	signal mister_vblank_reg : std_logic;
-	signal mister_vblank_next : std_logic;
 
 	-- antic input decode
 	signal an_prev3_next : std_logic_vector(2 downto 0);
@@ -585,8 +583,6 @@ ARCHITECTURE vhdl OF gtia IS
 	signal hpos_reg : std_logic_vector(7 downto 0);
 	signal reset_counter : std_logic;
 	signal counter_load_value : std_logic_vector(7 downto 0);
-
-	signal vpos_reg : std_logic_vector(8 downto 0);
 
 	-- pmg dma
 	signal grafm_dma_load : std_logic;
@@ -760,7 +756,6 @@ begin
 			invisible_live_reg <= '0';
 			invisible_clip_reg <= '0';
 			mister_hblank_reg <= '0';
-			mister_vblank_reg <= '0';
 			gtia_prior_reg <= (others => '0');
 
 			field_reg <= '0';
@@ -889,7 +884,6 @@ begin
 			invisible_live_reg <= invisible_live_next;
 			invisible_clip_reg <= invisible_clip_next;
 			mister_hblank_reg <= mister_hblank_next;
-			mister_vblank_reg <= mister_vblank_next;
 			gtia_prior_reg <= gtia_prior_next;
 
 			field_reg <= field_next;
@@ -1195,11 +1189,6 @@ begin
 		generic map (COUNT_WIDTH=>8)
 		port map (clk=>clk, reset_n=>reset_n, increment=>COLOUR_CLOCK, load=>reset_counter, load_value=>counter_load_value, current_value=>hpos_reg);
 
-	-- vpos
-	counter_vpos : simple_counter
-		generic map (COUNT_WIDTH=>9)
-		port map (clk=>clk, reset_n=>reset_n, increment=>hsync_next and not(hsync_reg), load=>vsync_next and not(vsync_reg), load_value=>(others => '0'), current_value=>vpos_reg);
-
 	process(hpos_reg, invisible_clip_reg, clip_sides, mister_hblank_reg)
 	begin
 		invisible_clip_next <= invisible_clip_reg;
@@ -1219,28 +1208,6 @@ begin
 
 		if hpos_reg = X"DA" then
 			mister_hblank_next <= '1';
-		end if;
-
-	end process;
-
-	process(vpos_reg, mister_vblank_reg, pal)
-	begin
-		mister_vblank_next <= mister_vblank_reg;
-
-		if vpos_reg = '0'&X"10" then
-			mister_vblank_next <= pal;
-		end if;
-
-		if vpos_reg = '0'&X"2E" then
-			mister_vblank_next <= '0';
-		end if;
-
-		if vpos_reg = '1'&X"00" then
-			mister_vblank_next <= not(pal);
-		end if;
-
-		if vpos_reg = '1'&X"1E" then
-			mister_vblank_next <= '1';
 		end if;
 
 	end process;
@@ -2145,6 +2112,15 @@ begin
 		field_next <= field_reg;
 		interlace_switch_count_next <= interlace_switch_count_reg;
 
+		-- This is not a bulletproof method for detecting the hack interlace mode
+		-- condition, but the actual procedure would be rather involved (detection of contrived
+		-- ANTIC DMA off and on patterns, or lack thereof). As a workaround, we detect the on
+		-- condition by assuming that a last scanline highres mode is intentional to turn the
+		-- interlace on, rather than a software bug (which would leave unstable picture on the
+		-- original Atari). The off condition is the disappearance of the highres mode on the
+		-- last scanline. Considering the number of titles that exploit this (a handful) it is not
+		-- worth fixing, especially that it does not even work on the analog output anyhow.
+
 		-- vsync end
 		if (vsync_reg = '1') and (vsync_next = '0') and (ANTIC_DMA_ENABLED = '1') then
 			if (interlace_reg /= highres_reg) or (interlace_reg /= interlace_pending_reg) then
@@ -2159,11 +2135,13 @@ begin
 
 		-- vsync start
 		if (vsync_reg = '0') and (vsync_next = '1') then
-			field_next <= not(field_reg);
+			if interlace_reg = '1' then
+				field_next <= not(field_reg);
+			end if;
 			if interlace_switch_count_reg = 8 then
 				interlace_next <= interlace_pending_reg;
-				if (interlace_pending_reg ='1') and (interlace_reg = '0') then
-					field_next <= '1';
+				if interlace_pending_reg /= interlace_reg then
+					field_next <= interlace_pending_reg;
 				end if;
 			end if;
 		end if;
@@ -2195,8 +2173,8 @@ begin
 	PALETTE_out <= palette_reg;
 	GTIA_VSYNC <= vsync_reg and not(vsync_next);
 	GTIA_HPOS <= hpos_reg;
-	interlace <= interlace_enable and interlace_reg;
-	interlace_field <= interlace_enable and field_reg;
+	interlace <= interlace_reg;
+	interlace_field <= field_reg;
 
 	GTIA_PF0 <= GTIA_PF0_IN when colour_clock_vbxe='1' else colpf0_adj;
 	GTIA_PF1 <= GTIA_PF1_IN when colour_clock_vbxe='1' else colpf1_adj;
@@ -2207,6 +2185,6 @@ begin
 
 	-- special for MISTER
 	hblank<=mister_hblank_adj;
-	vblank<=mister_vblank_reg;
+	vblank<=vsync_reg; -- not used ATM, the one from ANTIC is better, this one here breaks MiSTer's scandoubler.
 
 end vhdl;
