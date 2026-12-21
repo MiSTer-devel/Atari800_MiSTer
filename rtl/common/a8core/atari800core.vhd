@@ -438,7 +438,7 @@ PORT MAP(CLK => CLK,
 		 VBXE_COLOUR_CLOCK_OUT => VBXE_COLOUR_CLOCK_OUT,
 		 ANTIC_DMA_ENABLED => ANTIC_DMA_ENABLED,
 		 dma_fetch_out => ANTIC_FETCH,
-		 HBLANK => HBLANK,
+		 HBLANK => open,
 		 VBLANK_OUT => VBLANK,
 		 refresh_out => ANTIC_REFRESH_CYCLE,
 		 turbo_out => ANTIC_TURBO,
@@ -785,7 +785,7 @@ PORT MAP(CLK => CLK,
 		 HSYNC => VIDEO_HS,
 		 CSYNC => VIDEO_CS,
 		 BLANK => VIDEO_BLANK,
-		 HBLANK => open,
+		 HBLANK => HBLANK,
 		 VBLANK => open,
 		 interlace_enable => interlace_enable,
 		 interlace => gtia_interlace,
@@ -799,8 +799,8 @@ PORT MAP(CLK => CLK,
 -- Both negated and non-negated works, but technically it should be negated (or?)
 GTIA_SOUND <= not(CONSOL_OUT(3));
 
-interlace <= gtia_interlace;
-interlace_field <= gtia_interlace_field;
+interlace <= interlace_enable and gtia_interlace;
+interlace_field <= interlace_enable and gtia_interlace_field;
 
 -- colour palette
 
@@ -872,8 +872,7 @@ PBI_ADDR <= PBI_ADDR_INT;
 ENABLE_179_EARLY <= ANTIC_ENABLE_179;
 PORTB_OUT <= PORTB_OUT_INT;
 ANTIC_REFRESH <= ANTIC_REFRESH_CYCLE;
-VIDEO_PIXCE <= VBXE_COLOUR_CLOCK_OUT when VBXE_SWITCH = '1' else ANTIC_HIGHRES_COLOUR_CLOCK_OUT;
-
+VIDEO_PIXCE <= (VBXE_COLOUR_CLOCK_OUT and VBXE_SWITCH) or ANTIC_HIGHRES_COLOUR_CLOCK_OUT;
 
 memory_ready_antic_out <= memory_ready_antic;
 memory_ready_cpu_out <= memory_ready_cpu;

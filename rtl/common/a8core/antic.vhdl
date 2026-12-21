@@ -760,8 +760,7 @@ BEGIN
 					vblank_next <= '0';
 				when '0'&X"F8" =>
 					vblank_next <= '1';
-				--when '1'&X"05" => (changed for testing galaxian!)
-				--	vblank_next <= '1';					
+
 -- PAL
 				when '1'&X"13" =>
 					vsync_next <= pal;
@@ -776,6 +775,7 @@ BEGIN
 					vsync_next <= '0';
 				when '1'&X"06" =>
 					vcount_reset <= not(pal); -- Blip at 9c..., then wrap
+
 				when others =>
 					-- nothing
 			end case;
@@ -1011,42 +1011,41 @@ BEGIN
 						dli_nmi_next <= '0';
 						vbi_nmi_next <= '0';
 
-					when X"22" =>
-						hblank_next <= '0';					
 
-					when X"29" =>
+					when X"22" =>
+						hblank_next <= '0';
+
+					when X"2B" =>
 						hblank_ex_next <= '0';
-						
-					when X"31" => -- start refresh					
+
+					when X"31" => -- start refresh
 						load_refresh_count <= '1';
 						refresh_count_next <= (others=>'0');
-					
+
 					when X"D2" => -- cycle 105 - reset wsync so we process from 105 on
-						wsync_reset <= '1';				
-				
+						wsync_reset <= '1';
+
 					when X"D4" => -- Force playfield DMA into virtual mode (cycle 105)
-						allow_real_dma_next <= '0';				
+						allow_real_dma_next <= '0';
 						load_refresh_count <= '1';
 						refresh_count_next <= "1001";
 						
 					when X"D8" => -- vscrol value checked at cycle 108
 						last_line_of_instruction_next <= last_line_of_instruction_live;
-					
+
 					when X"DB" =>
 						hblank_ex_next <= '1';
 
 					when X"DE" => -- Increment vcount immediately before cycle 111 (again the 4 offset as seen in hscrol...)
 						vcount_increment <= '1';
-						hblank_next <= '1';					
-										
+						hblank_next <= '1';
 
-						
 					when X"E3" => -- Wrap hcount after 227 (i.e. 0 to 227)
 						hcount_reset <= '1';
 						allow_real_dma_next <= not(vblank_reg);
 					when others =>
 						-- nothing
-				end case;	
+				end case;
 			end if;
 			
 			-- Playfield DMA
@@ -1840,8 +1839,8 @@ BEGIN
 
 	turbo_out <= dmactl_raw_reg(6);
 
-	HBLANK <= hblank_ex_reg;
-	vblank_out <= vblank_reg;
+	HBLANK <= hblank_ex_reg; -- This is not VBXE friendly (one VBXE highres pixel behind), GTIA can do that better, but fine for 5200
+	vblank_out <= vblank_reg; -- This, on the other hand, would require more bookkeeping in the GTIA
 
 	next_cycle_type <= (others=>'X'); -- TODO! Need to know after prior colour clock, if next one will be dma...
 	
