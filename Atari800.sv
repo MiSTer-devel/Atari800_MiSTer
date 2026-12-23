@@ -25,7 +25,7 @@ module emu
 );
 
 assign ADC_BUS  = 'Z;
-assign {UART_RTS, UART_TXD, UART_DTR} = 0;
+assign UART_RTS = 0;
 assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z; 
 
@@ -68,7 +68,7 @@ wire [5:0] CPU_SPEEDS[8] ='{6'd1,6'd2,6'd4,6'd8,6'd16,6'd0,6'd0,6'd0};
 // 0         1         2         3          4         5         6
 // 01234567890123456789012345678901 23456789012345678901234567890123
 // 0123456789ABCDEFGHIJKLMNOPQRSTUV 0123456789ABCDEFGHIJKLMNOPQRSTUV
-// X XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+// XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 //                                      1         1         1
 // 6     7         8         9          0         1         2
@@ -96,7 +96,7 @@ localparam CONF_STR = {
 	"-;",
 	"P1,Drives Carts & Tape;",
 	"P1-;",
-	"P1O[16],SIO Connected to,Emu,User I/O;",
+	"P1O[2:1],SIO Connected to,Emu,User I/O,ttyS1;",
 	"P1O[57],Mount images R/O,Disabled,Enabled;",
 	"P1-;",
 	"d2P1O[45:44],D1 mode,OS/Stock,PBI,HSIO;",
@@ -118,7 +118,7 @@ localparam CONF_STR = {
 	"P2-;",
 	"P2O[9:7],CPU speed,1x,2x,4x,8x,16x;",
 	"P2-;",
-	"P2O[2],Machine,XL/XE,400/800;",
+	"P2O[16],Machine,XL/XE,400/800;",
 	"d1P2O[110],400/800 OS ROM type,10KB,16KB;",
 	"H1P2O[15:13],RAM XL,64K,128K,320K(Compy),320K(Rambo),576K(Compy),576K(Rambo),1MB,4MB(Axlon);",
 	"h1P2O[37:35],RAM 800,8K,16K,32K,48K,52K,4MB(Axlon);",
@@ -562,7 +562,9 @@ assign AUDIO_MIX = status[4:3];
 
 wire areset;
 
-wire SIO_MODE = status[16];
+wire SIO_USER = status[2:1] == 2'd1;
+wire SIO_LINUX = status[2:1] == 2'd2;
+wire SIO_MODE = SIO_USER | SIO_LINUX;
 wire SIO_IN,SIO_OUT, SIO_CLKOUT, SIO_CLKIN, SIO_CMD, SIO_PROC, SIO_MOTOR, SIO_IRQ;
 
 wire drive_led;
@@ -811,7 +813,7 @@ assign cart2_upload_addr = {6'b101001, ioctl_addr[19:0]};
 
 assign cart_upload_addr = cart1_rom_index ? cart1_upload_addr : cart2_upload_addr;
 
-wire menu_mode800 = status[2];
+wire menu_mode800 = status[16];
 wire menu_pbibios = status[42];
 wire menu_ntsc = status[5];
 wire menu_artifacting = status[31];
@@ -905,11 +907,15 @@ end
 // 6   | TX+      | O |SIO_MOTOR
 //
 
-assign USER_OUT  = SIO_MODE ? {SIO_MOTOR, 1'b1, 1'b1, 1'b1, SIO_CMD, SIO_OUT, 1'b1} : 7'b1111111;
+assign USER_OUT  = SIO_USER ? {SIO_MOTOR, 1'b1, 1'b1, 1'b1, SIO_CMD, SIO_OUT, 1'b1} : 7'b1111111;
 
-assign SIO_IN    = ~SIO_MODE | USER_IN[0];
-assign SIO_CLKIN = ~SIO_MODE | USER_IN[3];
-assign SIO_PROC  = ~SIO_MODE | USER_IN[4];
-assign SIO_IRQ   = ~SIO_MODE | USER_IN[5];
+assign SIO_IN    = SIO_LINUX ? UART_RXD : ~SIO_USER | USER_IN[0];
+assign SIO_CLKIN = ~SIO_USER | USER_IN[3];
+assign SIO_PROC  = SIO_LINUX ? UART_DSR : ~SIO_USER | USER_IN[4];
+assign SIO_IRQ   = ~SIO_USER | USER_IN[5];
+
+// ttyS1: a program on the HPS's Linux gets the data lines, and Command on DSR
+assign UART_TXD  = SIO_LINUX & SIO_OUT;
+assign UART_DTR  = SIO_LINUX & SIO_CMD;
 
 endmodule
