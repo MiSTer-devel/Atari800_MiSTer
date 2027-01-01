@@ -70,11 +70,14 @@ signal SID1_NEED_ROM : std_logic;
 signal SID1_ACT_ROM_REQUEST : std_logic;
 signal SID2_NEED_ROM : std_logic;
 signal SID2_ACT_ROM_REQUEST : std_logic;
+signal SID2_Q_REQUEST : std_logic;
 signal SID_Q_ROM_ADDRESS : std_logic_vector(4 downto 0);
 signal SID_Q_DATA : std_logic_vector(16 downto 0);
 signal CURRENT_REQUEST : std_logic;
 signal alt_reg : std_logic;
 signal alt_next : std_logic;
+signal busy_reg : std_logic;
+signal served_reg : std_logic;
 
 BEGIN
 
@@ -85,27 +88,30 @@ SID_ROM_REQUEST <= SID1_ACT_ROM_REQUEST or SID2_ACT_ROM_REQUEST;
 SID1_NEED_ROM <= '0' when SID1_ROM_ADDRESS(16 downto 9) = "00000001" else '1';
 SID2_NEED_ROM <= '0' when SID2_ROM_ADDRESS(16 downto 9) = "00000001" else '1';
 
-process(alt_reg, SID1_ACT_ROM_REQUEST, SID2_ACT_ROM_REQUEST) is
+process(alt_reg, busy_reg, served_reg, SID1_ACT_ROM_REQUEST, SID2_ACT_ROM_REQUEST) is
 begin
     CURRENT_REQUEST <= alt_reg;
-    if (SID1_ACT_ROM_REQUEST xor SID2_ACT_ROM_REQUEST) = '1' then
+    if busy_reg = '1' then
+        CURRENT_REQUEST <= served_reg;
+    elsif (SID1_ACT_ROM_REQUEST xor SID2_ACT_ROM_REQUEST) = '1' then
         CURRENT_REQUEST <= SID2_ACT_ROM_REQUEST;
     end if;
 end process;
 
 SID_ROM_ADDRESS <= SID2_ROM_ADDRESS(14 downto 0) & "00" when CURRENT_REQUEST = '1' else SID1_ROM_ADDRESS(14 downto 0) & "00";
 
-SID_Q_ROM_ADDRESS <= SID2_ROM_ADDRESS(4 downto 0) when SID2_ROM_REQUEST = '1' else SID1_ROM_ADDRESS(4 downto 0);
+SID2_Q_REQUEST <= SID2_ROM_REQUEST and not(SID2_NEED_ROM);
+SID_Q_ROM_ADDRESS <= SID2_ROM_ADDRESS(4 downto 0) when SID2_Q_REQUEST = '1' else SID1_ROM_ADDRESS(4 downto 0);
 
 SID_Q_DATA <= std_logic_vector(sid_q(unsigned(SID_Q_ROM_ADDRESS)));
 
 SID1_ROM_READ_DATA <= SID_ROM_READ_DATA when SID1_NEED_ROM = '1' else "000000000000000"&SID_Q_DATA;
 SID2_ROM_READ_DATA <= SID_ROM_READ_DATA when SID2_NEED_ROM = '1' else "000000000000000"&SID_Q_DATA;
 
-process(alt_reg, SID_ROM_READY, SID1_NEED_ROM, SID2_NEED_ROM, SID1_ROM_REQUEST, SID2_ROM_REQUEST, CURRENT_REQUEST) is
+process(alt_reg, SID_ROM_READY, SID1_NEED_ROM, SID1_ROM_REQUEST, SID2_Q_REQUEST, CURRENT_REQUEST) is
 begin
-    SID1_ROM_READY <= not(SID1_NEED_ROM) and SID1_ROM_REQUEST;
-    SID2_ROM_READY <= not(SID2_NEED_ROM) and SID2_ROM_REQUEST;
+    SID1_ROM_READY <= not(SID1_NEED_ROM) and SID1_ROM_REQUEST and not(SID2_Q_REQUEST);
+    SID2_ROM_READY <= SID2_Q_REQUEST;
     alt_next <= alt_reg;
     if SID_ROM_READY = '1' then
         if CURRENT_REQUEST = '1' then
@@ -122,8 +128,12 @@ process(clk, reset_n) is
 begin
     if reset_n = '0' then
         alt_reg <= '0';
+        busy_reg <= '0';
+        served_reg <= '0';
     elsif rising_edge(clk) then
         alt_reg <= alt_next;
+        busy_reg <= (SID1_ACT_ROM_REQUEST or SID2_ACT_ROM_REQUEST) and not(SID_ROM_READY);
+        served_reg <= CURRENT_REQUEST;
     end if;
 end process;
 
